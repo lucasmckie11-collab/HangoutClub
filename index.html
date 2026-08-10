@@ -1,0 +1,1419 @@
+﻿<!doctype html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8">
+
+<meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
+>
+
+<title>Hangout Club</title>
+
+<style>
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: #10121a;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+#wrap {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+#top {
+    padding: 8px 12px;
+    background: #181c29;
+    display: flex;
+    gap: 12px;
+}
+
+#game {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    background: #222;
+    touch-action: none;
+}
+
+#chat {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: #181c29;
+}
+
+#chatInput {
+    flex: 1;
+    font-size: 18px;
+    padding: 10px;
+    border: 0;
+    border-radius: 8px;
+}
+
+button {
+    font-size: 18px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 10px;
+}
+
+#messages {
+    position: absolute;
+    left: 10px;
+    top: 55px;
+    width: min(380px, 70vw);
+    max-height: 165px;
+    overflow: hidden;
+    background: #0009;
+    padding: 8px;
+    border-radius: 10px;
+    pointer-events: none;
+}
+
+#touch {
+    position: absolute;
+    left: 12px;
+    bottom: 76px;
+
+    display: grid;
+
+    grid-template-columns:
+        64px
+        64px
+        64px;
+
+    grid-template-rows:
+        54px
+        54px;
+
+    gap: 5px;
+}
+
+#touch button {
+    opacity: .82;
+    padding: 0;
+}
+
+#up {
+    grid-column: 2;
+}
+
+#left {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+#down {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+#right {
+    grid-column: 3;
+    grid-row: 2;
+}
+
+#action {
+    position: absolute;
+    right: 14px;
+    bottom: 85px;
+
+    width: 95px;
+    height: 62px;
+}
+
+#login {
+    position: fixed;
+    inset: 0;
+
+    background: #0d1020;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    z-index: 10;
+}
+
+#panel {
+    background: #20263a;
+
+    padding: 24px;
+
+    border-radius: 16px;
+
+    width: min(360px, 85vw);
+
+    text-align: center;
+}
+
+#name {
+    font-size: 20px;
+
+    padding: 12px;
+
+    width: 90%;
+
+    margin: 10px 0;
+
+    border: 0;
+
+    border-radius: 8px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<div id="login">
+
+<div id="panel">
+
+<h1>HANGOUT CLUB</h1>
+
+<p>Choose your player name</p>
+
+<input
+    id="name"
+    maxlength="20"
+    value="Player"
+>
+
+<br>
+
+<button id="play">
+PLAY
+</button>
+
+</div>
+
+</div>
+
+
+<div id="wrap">
+
+<div id="top">
+
+<span id="status">
+SERVER: CONNECTING
+</span>
+
+<span id="who"></span>
+
+<span id="sceneText">
+OUTSIDE
+</span>
+
+</div>
+
+
+<canvas
+    id="game"
+    width="1200"
+    height="700"
+></canvas>
+
+
+<div id="messages"></div>
+
+
+<div id="touch">
+
+<button id="up">
+▲
+</button>
+
+<button id="left">
+◀
+</button>
+
+<button id="down">
+▼
+</button>
+
+<button id="right">
+▶
+</button>
+
+</div>
+
+
+<button id="action">
+ENTER
+</button>
+
+
+<div id="chat">
+
+<input
+    id="chatInput"
+    placeholder="Type chat here..."
+>
+
+<button id="send">
+SEND
+</button>
+
+</div>
+
+
+</div>
+
+
+<script>
+
+const canvas =
+    document.getElementById("game");
+
+const ctx =
+    canvas.getContext("2d");
+
+const statusEl =
+    document.getElementById("status");
+
+const whoEl =
+    document.getElementById("who");
+
+const sceneEl =
+    document.getElementById("sceneText");
+
+const messagesEl =
+    document.getElementById("messages");
+
+const chatInput =
+    document.getElementById("chatInput");
+
+
+let ws = null;
+
+let name = "Player";
+
+let owner = false;
+
+let scene = "outside";
+
+let x = 600;
+
+let y = 560;
+
+let players = [];
+
+let keys = {};
+
+let lastSend = 0;
+
+let audioCtx = null;
+
+let beatTimer = null;
+
+
+let touch = {
+    up: false,
+    down: false,
+    left: false,
+    right: false
+};
+
+
+function notice(text) {
+
+    const line =
+        document.createElement("div");
+
+    line.textContent = text;
+
+    messagesEl.appendChild(line);
+
+    while (
+        messagesEl.children.length > 8
+    ) {
+
+        messagesEl.removeChild(
+            messagesEl.firstChild
+        );
+    }
+}
+
+
+function send(data) {
+
+    if (
+        ws &&
+        ws.readyState === 1
+    ) {
+
+        ws.send(
+            JSON.stringify(data)
+        );
+    }
+}
+
+
+function connect() {
+
+    let protocol = "ws";
+
+    if (
+        location.protocol === "https:"
+    ) {
+
+        protocol = "wss";
+    }
+
+    ws = new WebSocket(
+        protocol +
+        "://" +
+        location.hostname +
+        ":5051"
+    );
+
+
+    ws.onopen = function() {
+
+        statusEl.textContent =
+            "SERVER: ONLINE";
+
+        send({
+            type: "join",
+            name: name
+        });
+    };
+
+
+    ws.onclose = function() {
+
+        statusEl.textContent =
+            "SERVER: OFFLINE";
+    };
+
+
+    ws.onerror = function() {
+
+        statusEl.textContent =
+            "SERVER: OFFLINE";
+    };
+
+
+    ws.onmessage = function(event) {
+
+        const message =
+            JSON.parse(event.data);
+
+
+        if (
+            message.type === "welcome"
+        ) {
+
+            name = message.name;
+
+            owner =
+                Boolean(message.owner);
+
+            whoEl.textContent =
+                name +
+                (
+                    owner
+                    ? " 👑 OWNER"
+                    : ""
+                );
+        }
+
+
+        if (
+            message.type === "players"
+        ) {
+
+            players =
+                message.players || [];
+        }
+
+
+        if (
+            message.type === "chat"
+        ) {
+
+            notice(
+                message.name +
+                ": " +
+                message.message
+            );
+        }
+
+
+        if (
+            message.type === "notice"
+        ) {
+
+            notice(
+                message.message
+            );
+        }
+
+
+        if (
+            message.type === "removed"
+        ) {
+
+            alert(
+                message.message
+            );
+
+            ws.close();
+        }
+    };
+}
+
+
+document
+.getElementById("play")
+.onclick = function() {
+
+    name =
+        document
+        .getElementById("name")
+        .value
+        .trim();
+
+    if (!name) {
+        name = "Player";
+    }
+
+    name =
+        name.slice(0, 20);
+
+    document
+    .getElementById("login")
+    .style
+    .display = "none";
+
+    connect();
+};
+
+
+function sendChat() {
+
+    const text =
+        chatInput.value.trim();
+
+    if (!text) {
+        return;
+    }
+
+
+    if (
+        text.startsWith("/")
+    ) {
+
+        if (owner) {
+
+            send({
+                type: "admin",
+                command: text
+            });
+
+        } else {
+
+            notice(
+                "OWNER ONLY"
+            );
+        }
+
+    } else {
+
+        send({
+            type: "chat",
+            message: text
+        });
+    }
+
+
+    chatInput.value = "";
+}
+
+
+document
+.getElementById("send")
+.onclick = sendChat;
+
+
+chatInput
+.addEventListener(
+    "keydown",
+    function(event) {
+
+        if (
+            event.key === "Enter"
+        ) {
+
+            event.preventDefault();
+
+            sendChat();
+        }
+    }
+);
+
+
+window.addEventListener(
+    "keydown",
+    function(event) {
+
+        if (
+            document.activeElement ===
+            chatInput
+        ) {
+
+            return;
+        }
+
+        keys[
+            event.key.toLowerCase()
+        ] = true;
+
+
+        if (
+            event.key.toLowerCase()
+            === "e"
+        ) {
+
+            useDoor();
+        }
+    }
+);
+
+
+window.addEventListener(
+    "keyup",
+    function(event) {
+
+        keys[
+            event.key.toLowerCase()
+        ] = false;
+    }
+);
+
+
+[
+    "up",
+    "down",
+    "left",
+    "right"
+]
+.forEach(function(direction) {
+
+    const button =
+        document.getElementById(
+            direction
+        );
+
+
+    button.addEventListener(
+        "pointerdown",
+        function(event) {
+
+            event.preventDefault();
+
+            touch[direction] = true;
+        }
+    );
+
+
+    function stop(event) {
+
+        event.preventDefault();
+
+        touch[direction] = false;
+    }
+
+
+    button.addEventListener(
+        "pointerup",
+        stop
+    );
+
+    button.addEventListener(
+        "pointercancel",
+        stop
+    );
+
+    button.addEventListener(
+        "pointerleave",
+        stop
+    );
+});
+
+
+document
+.getElementById("action")
+.addEventListener(
+    "pointerdown",
+    function(event) {
+
+        event.preventDefault();
+
+        useDoor();
+    }
+);
+
+
+function useDoor() {
+
+    if (
+        scene === "outside" &&
+        x > 510 &&
+        x < 690 &&
+        y > 200 &&
+        y < 400
+    ) {
+
+        scene = "club";
+
+        x = 600;
+        y = 545;
+
+        startBeat();
+
+    } else if (
+        scene === "club" &&
+        x > 480 &&
+        x < 720 &&
+        y > 520
+    ) {
+
+        scene = "outside";
+
+        x = 600;
+        y = 350;
+
+        stopBeat();
+    }
+
+
+    sceneEl.textContent =
+        scene.toUpperCase();
+}
+
+
+function startBeat() {
+
+    if (beatTimer) {
+        return;
+    }
+
+
+    if (!audioCtx) {
+
+        audioCtx =
+            new (
+                window.AudioContext ||
+                window.webkitAudioContext
+            )();
+    }
+
+
+    audioCtx.resume();
+
+
+    function kick() {
+
+        const oscillator =
+            audioCtx.createOscillator();
+
+        const gain =
+            audioCtx.createGain();
+
+        const now =
+            audioCtx.currentTime;
+
+
+        oscillator.type =
+            "sine";
+
+
+        oscillator
+        .frequency
+        .setValueAtTime(
+            90,
+            now
+        );
+
+
+        oscillator
+        .frequency
+        .exponentialRampToValueAtTime(
+            45,
+            now + .16
+        );
+
+
+        gain
+        .gain
+        .setValueAtTime(
+            .35,
+            now
+        );
+
+
+        gain
+        .gain
+        .exponentialRampToValueAtTime(
+            .001,
+            now + .18
+        );
+
+
+        oscillator.connect(
+            gain
+        );
+
+        gain.connect(
+            audioCtx.destination
+        );
+
+
+        oscillator.start(now);
+
+        oscillator.stop(
+            now + .2
+        );
+    }
+
+
+    kick();
+
+    beatTimer =
+        setInterval(
+            kick,
+            470
+        );
+}
+
+
+function stopBeat() {
+
+    if (beatTimer) {
+
+        clearInterval(
+            beatTimer
+        );
+
+        beatTimer = null;
+    }
+}
+
+
+function person(
+    px,
+    py,
+    label,
+    color,
+    isOwner
+) {
+
+    ctx.fillStyle =
+        "#e6b98a";
+
+
+    ctx.beginPath();
+
+    ctx.arc(
+        px,
+        py - 24,
+        12,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+
+    ctx.strokeStyle =
+        color;
+
+    ctx.lineWidth =
+        8;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        px,
+        py - 10
+    );
+
+    ctx.lineTo(
+        px,
+        py + 24
+    );
+
+    ctx.stroke();
+
+
+    ctx.lineWidth =
+        5;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(px, py);
+
+    ctx.lineTo(
+        px - 17,
+        py + 11
+    );
+
+    ctx.moveTo(px, py);
+
+    ctx.lineTo(
+        px + 17,
+        py + 11
+    );
+
+    ctx.stroke();
+
+
+    ctx.lineWidth =
+        6;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        px,
+        py + 22
+    );
+
+    ctx.lineTo(
+        px - 12,
+        py + 46
+    );
+
+    ctx.moveTo(
+        px,
+        py + 22
+    );
+
+    ctx.lineTo(
+        px + 12,
+        py + 46
+    );
+
+    ctx.stroke();
+
+
+    ctx.fillStyle =
+        "white";
+
+    ctx.font =
+        "20px Arial";
+
+    ctx.textAlign =
+        "center";
+
+
+    ctx.fillText(
+        label,
+        px,
+        py - 48
+    );
+
+
+    if (isOwner) {
+
+        ctx.fillStyle =
+            "#ffd700";
+
+        ctx.font =
+            "16px Arial";
+
+        ctx.fillText(
+            "OWNER",
+            px,
+            py - 68
+        );
+    }
+}
+
+
+function tree(tx, ty) {
+
+    ctx.fillStyle =
+        "#70451f";
+
+    ctx.fillRect(
+        tx - 7,
+        ty,
+        14,
+        38
+    );
+
+
+    ctx.fillStyle =
+        "#2d9348";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        tx,
+        ty - 10,
+        28,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+}
+
+
+function drawOutside() {
+
+    ctx.fillStyle =
+        "#34854b";
+
+    ctx.fillRect(
+        0,
+        0,
+        1200,
+        700
+    );
+
+
+    ctx.fillStyle =
+        "#999";
+
+    ctx.fillRect(
+        535,
+        80,
+        130,
+        570
+    );
+
+    ctx.fillRect(
+        100,
+        420,
+        1000,
+        100
+    );
+
+
+    ctx.fillStyle =
+        "#4d5875";
+
+    ctx.fillRect(
+        390,
+        105,
+        420,
+        210
+    );
+
+
+    ctx.fillStyle =
+        "#7b4e31";
+
+    ctx.fillRect(
+        565,
+        235,
+        70,
+        80
+    );
+
+
+    ctx.fillStyle =
+        "white";
+
+    ctx.font =
+        "46px Arial";
+
+    ctx.textAlign =
+        "center";
+
+
+    ctx.fillText(
+        "HANGOUT CLUB",
+        600,
+        165
+    );
+
+
+    ctx.fillStyle =
+        "#55aee5";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        600,
+        420,
+        55,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+
+    [
+        [130,190],
+        [250,150],
+        [950,150],
+        [1070,190],
+        [150,570],
+        [300,585],
+        [850,585]
+    ]
+    .forEach(function(p) {
+
+        tree(
+            p[0],
+            p[1]
+        );
+    });
+}
+
+
+function drawClub() {
+
+    ctx.fillStyle =
+        "#0e0b1e";
+
+    ctx.fillRect(
+        0,
+        0,
+        1200,
+        700
+    );
+
+
+    ctx.fillStyle =
+        "#241c3e";
+
+    ctx.fillRect(
+        40,
+        90,
+        1120,
+        540
+    );
+
+
+    ctx.fillStyle =
+        "#ff4dc4";
+
+    ctx.font =
+        "42px Arial";
+
+    ctx.textAlign =
+        "center";
+
+
+    ctx.fillText(
+        "HANGOUT CLUB - NIGHT CLUB",
+        600,
+        55
+    );
+
+
+    ctx.fillStyle =
+        "#333";
+
+    ctx.fillRect(
+        420,
+        150,
+        360,
+        85
+    );
+
+
+    ctx.strokeStyle =
+        "#ff4dc4";
+
+    ctx.lineWidth =
+        4;
+
+    ctx.strokeRect(
+        420,
+        150,
+        360,
+        85
+    );
+
+
+    ctx.fillStyle =
+        "white";
+
+    ctx.font =
+        "30px Arial";
+
+    ctx.fillText(
+        "DJ BOOTH ♫",
+        600,
+        200
+    );
+
+
+    const colors = [
+        "#ff3ba7",
+        "#4a9cff",
+        "#8d48ff",
+        "#25e7a2",
+        "#ffd234"
+    ];
+
+
+    for (
+        let row = 0;
+        row < 4;
+        row++
+    ) {
+
+        for (
+            let col = 0;
+            col < 9;
+            col++
+        ) {
+
+            ctx.fillStyle =
+                colors[
+                    (
+                        row +
+                        col +
+                        Math.floor(
+                            Date.now() / 250
+                        )
+                    )
+                    %
+                    colors.length
+                ];
+
+
+            ctx.fillRect(
+                355 + col * 55,
+                275 + row * 55,
+                51,
+                51
+            );
+        }
+    }
+
+
+    ctx.fillStyle =
+        "#6d2b79";
+
+    ctx.fillRect(
+        65,
+        455,
+        245,
+        120
+    );
+
+
+    ctx.strokeStyle =
+        "#ffd700";
+
+    ctx.strokeRect(
+        65,
+        455,
+        245,
+        120
+    );
+
+
+    ctx.fillStyle =
+        "#ffd700";
+
+    ctx.font =
+        "22px Arial";
+
+    ctx.fillText(
+        "OWNER VIP",
+        188,
+        500
+    );
+
+
+    ctx.fillStyle =
+        "#7b4e31";
+
+    ctx.fillRect(
+        525,
+        580,
+        150,
+        50
+    );
+
+
+    ctx.fillStyle =
+        "white";
+
+    ctx.font =
+        "18px Arial";
+
+    ctx.fillText(
+        "EXIT",
+        600,
+        612
+    );
+}
+
+
+function loop(time) {
+
+    if (
+        document.activeElement !==
+        chatInput
+    ) {
+
+        if (
+            keys.w ||
+            keys.arrowup ||
+            touch.up
+        ) {
+
+            y -= 5;
+        }
+
+
+        if (
+            keys.s ||
+            keys.arrowdown ||
+            touch.down
+        ) {
+
+            y += 5;
+        }
+
+
+        if (
+            keys.a ||
+            keys.arrowleft ||
+            touch.left
+        ) {
+
+            x -= 5;
+        }
+
+
+        if (
+            keys.d ||
+            keys.arrowright ||
+            touch.right
+        ) {
+
+            x += 5;
+        }
+    }
+
+
+    x =
+        Math.max(
+            30,
+            Math.min(
+                1170,
+                x
+            )
+        );
+
+
+    y =
+        Math.max(
+            80,
+            Math.min(
+                650,
+                y
+            )
+        );
+
+
+    if (
+        scene === "outside"
+    ) {
+
+        drawOutside();
+
+    } else {
+
+        drawClub();
+    }
+
+
+    for (
+        const player
+        of players
+    ) {
+
+        if (
+            player.scene === scene &&
+            player.name !== name
+        ) {
+
+            person(
+                player.x,
+                player.y,
+                player.name,
+                "#e14b4b",
+                Boolean(
+                    player.owner
+                )
+            );
+        }
+    }
+
+
+    person(
+        x,
+        y,
+        name,
+        "#2878ff",
+        owner
+    );
+
+
+    document
+    .getElementById("action")
+    .textContent =
+        scene === "outside"
+        ? "ENTER"
+        : "EXIT";
+
+
+    if (
+        time - lastSend > 70
+    ) {
+
+        send({
+            type: "move",
+            x: Math.round(x),
+            y: Math.round(y),
+            scene: scene
+        });
+
+        lastSend = time;
+    }
+
+
+    requestAnimationFrame(
+        loop
+    );
+}
+
+
+requestAnimationFrame(
+    loop
+);
+
+</script>
+
+</body>
+
+</html>
