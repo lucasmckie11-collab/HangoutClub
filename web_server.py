@@ -60,7 +60,43 @@ async def admin_command(ws, command):
     cmd = parts[0].lower()
     value = parts[1].strip() if len(parts) > 1 else ""
 
-    if cmd == "/players":
+    if cmd == "/allplayers":
+
+        online = [
+            p["name"]
+            for p in players.values()
+        ]
+
+        await send_json(ws, {
+            "type": "notice",
+            "message": "ONLINE (" + str(len(online)) + "): " + (
+                ", ".join(online)
+                if online
+                else "Nobody"
+            )
+        })
+
+    elif cmd == "/shutdown":
+
+        if value.upper() != "CONFIRM":
+
+            await send_json(ws, {
+                "type": "notice",
+                "message": "TYPE /shutdown CONFIRM"
+            })
+
+            return
+
+        await broadcast({
+            "type": "notice",
+            "message": "SERVER SHUTTING DOWN"
+        })
+
+        await asyncio.sleep(1)
+
+        os._exit(0)
+
+    elif cmd == "/players":
 
         names = [p["name"] for p in players.values()]
 
@@ -145,7 +181,7 @@ async def admin_command(ws, command):
 
         await send_json(ws, {
             "type": "notice",
-            "message": "COMMANDS: /players /announce /global /kick /ban /unban"
+            "message": "COMMANDS: /allplayers /players /announce /global /kick /ban /unban /shutdown"
         })
 
 
