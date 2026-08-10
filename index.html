@@ -387,12 +387,7 @@ function connect() {
         protocol = "wss";
     }
 
-    ws = new WebSocket(
-        protocol +
-        "://" +
-        location.hostname +
-        ":5051"
-    );
+    ws = new WebSocket("wss://hangoutclub.onrender.com");
 
 
     ws.onopen = function() {
@@ -1436,4 +1431,5 @@ requestAnimationFrame(
 </body>
 
 </html>
+
 
