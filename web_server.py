@@ -202,17 +202,26 @@ async def handler(ws):
 
                 if owner:
 
-                    if "lucas" in used_names:
+                    old_owners = [
+                        old_ws
+                        for old_ws, old_player in list(players.items())
+                        if old_player.get("owner")
+                    ]
 
-                        await send_json(ws, {
-                            "type": "removed",
-                            "message": "OWNER is already online"
-                        })
+                    for old_ws in old_owners:
+                        players.pop(old_ws, None)
 
-                        await ws.close()
-                        return
+                        try:
+                            await send_json(old_ws, {
+                                "type": "removed",
+                                "message": "OWNER signed in somewhere else"
+                            })
+                            await old_ws.close()
+                        except:
+                            pass
 
                     requested = "Lucas"
+                    used_names.discard("lucas")
 
                 elif requested.lower() == "lucas":
 
