@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 
 <html>
 
@@ -158,7 +158,8 @@ button {
     text-align: center;
 }
 
-#name {
+#name,
+#ownerCode {
     font-size: 20px;
 
     padding: 12px;
@@ -193,7 +194,17 @@ button {
     value="Player"
 >
 
-<br>
+<br><br>
+
+<input
+    id="ownerCode"
+    type="password"
+    placeholder="Owner code - Lucas only"
+>
+
+<p style="font-size:13px;color:#aaa">
+Leave this blank unless you are the owner.
+</p>
 
 <button id="play">
 PLAY
@@ -304,6 +315,8 @@ let name = "Player";
 
 let owner = false;
 
+let ownerToken = "";
+
 let scene = "outside";
 
 let x = 600;
@@ -389,7 +402,8 @@ function connect() {
 
         send({
             type: "join",
-            name: name
+            name: name,
+            owner_token: ownerToken
         });
     };
 
@@ -494,6 +508,11 @@ document
 
     name =
         name.slice(0, 20);
+
+    ownerToken =
+        document
+        .getElementById("ownerCode")
+        .value;
 
     document
     .getElementById("login")

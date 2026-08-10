@@ -1,9 +1,12 @@
 import asyncio
 import json
+import os
+import hmac
 from websockets.asyncio.server import serve
 
 HOST = "0.0.0.0"
 PORT = int(__import__("os").environ.get("PORT", "5051"))
+OWNER_TOKEN = os.environ.get("OWNER_TOKEN", "")
 
 players = {}
 banned_names = set()
@@ -184,6 +187,37 @@ async def handler(ws):
                     for p in players.values()
                 }
 
+                provided_token = str(
+                    data.get("owner_token", "")
+                )
+
+                owner = (
+                    requested.lower() == "lucas"
+                    and bool(OWNER_TOKEN)
+                    and hmac.compare_digest(
+                        provided_token,
+                        OWNER_TOKEN
+                    )
+                )
+
+                if owner:
+
+                    if "lucas" in used_names:
+
+                        await send_json(ws, {
+                            "type": "removed",
+                            "message": "OWNER is already online"
+                        })
+
+                        await ws.close()
+                        return
+
+                    requested = "Lucas"
+
+                elif requested.lower() == "lucas":
+
+                    requested = "LucasGuest"
+
                 base = requested
                 num = 2
 
@@ -191,19 +225,6 @@ async def handler(ws):
 
                     requested = base + str(num)
                     num += 1
-
-                remote_ip = ""
-
-                if ws.remote_address:
-                    remote_ip = ws.remote_address[0]
-
-                owner = (
-                    requested.lower() == "lucas"
-                    and remote_ip in (
-                        "127.0.0.1",
-                        "::1"
-                    )
-                )
 
                 name = requested
 
